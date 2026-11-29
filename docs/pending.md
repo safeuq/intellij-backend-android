@@ -44,6 +44,7 @@ a decision or an action from the user. Docs named without a repo are in ideate-e
 | 36 | Backend notification, the rest of row 32 on the phone: Stop from the notification, Cancel while starting, and "Projects" after a second project opens. Needs a backend the user isn't using | runtime | waiting for the user's backend to be free | docs/connections.md "While a backend runs" |
 | 37 | `JBR/local-test-backend.md` (outside the repos): the user's edit dropped the `mkdir` and the `> ~/.intellij-remote/remote-dev.log` redirect, but the text still says the output goes to `remote-dev.log` and the join-link step greps it. Either put the redirect back or change those three places | user | asked, no answer yet | /Users/safeuq/Files/Projects/Java/JBR/local-test-backend.md |
 | 16 | Title bar, still to check on macOS: dragging, double-click zoom and full screen (traffic lights hidden). Android 16 desktop windowing checked on the emulator | user | waiting | docs/intellij-look.md section 15 |
+| 61 | No error messages inline anywhere (user request on the Before/After page, 2026-11-30, on row 55's sample dialog): errors such as "SSH Connection Check Failed: …" in Connect to SSH, Authentication and Choose IDE and Project, and any other inline error text, open a proper error popup (IntelliJ's message dialog, Error kind) instead. Row 41 did this for the connect pages only | ui | to do | docs/ui-components.md (MessageDialog), docs/plans/dialog-look.md |
 
 ## Known limits (nothing to do now)
 
