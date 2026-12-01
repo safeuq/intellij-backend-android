@@ -66,7 +66,7 @@ a decision or an action from the user. Docs named without a repo are in ideate-e
 
 | Item | Commit |
 |---|---|
-| 87: the commit message box no longer moves the status bar's breadcrumbs to `Dummy.txt` (they follow the selected file tab; an empty answer keeps them, as `NavBarVmImpl`), and it draws no caret-row band (`EditorTextField` sets `setCaretRowShown(false)`) | ideate-editor e5c98bf |
+| 87: the commit message box no longer moves the status bar's breadcrumbs to `Dummy.txt` (they follow the selected file tab; an empty answer keeps them, as `NavBarVmImpl`), and it draws no caret-row band (`EditorTextField` sets `setCaretRowShown(false)`) | ideate-editor e47957e |
 | 69, step 5: the diff tab shows the backend's diff toolbar (previous/next difference, edit, file and difference count, viewer mode, settings) through the same Lux panel path as tool windows; next difference and the settings popup checked live | ideate-editor 64b7079 |
 | 69, step 4: the Git log diff draws its change and syntax colours (replaying a side's early patches no longer pushes its highlights past the text's end), and the left pane shows its revision and path (`BeGridBagLayoutPanel`). Sideways scrolling in one pane checked | ideate-editor 3aacb28 |
 | 69, step 3: each diff side has line numbers (read-only `EditorKind.DIFF_SIDE`), IntelliJ's divider shapes join the changed blocks, and the two sides scroll together (`transferLine` at a third of the view); each side is clipped at its own edge; Git log diff titles from `BeHtmlViewer` | ideate-editor 116d804 |
