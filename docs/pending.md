@@ -407,3 +407,4 @@ a decision or an action from the user. Docs named without a repo are in ideate-e
 | SSH: open a project end to end on the Mac (Remote Login), host key question as IntelliJ's message dialog, SSHJ key exchange timeout | ideate-editor 32b2677 |
 | Shared UI components, steps 1 to 9 (theme, Button, TextField, RadioButton/Checkbox, IconButton, PopupContainer/Menu, LinearProgressBar, SearchTextField, DialogWrapper) | ideate-editor 6d43a84 … 04f0664 |
 | Context menus from the backend: Project, Structure, editor | ideate-editor 0a42d25, bb3bc92 |
+| 197 | The backend's Run Anything popup (Ctrl Ctrl since ideate-editor 097bd1c) draws its text much smaller than Ideate's own text (found by intellij-head in the live check, 2026-12-07 14:28 IST; screenshot scratchpad t31-a.png). Compare with JetBrains Client and find where the size comes from | intellij-head | open | ideate-editor docs/plans/welcome-theme-keymap.md (addendum 2026-12-07 14:12) |
