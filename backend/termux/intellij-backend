@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Starts, stops and reports IntelliJ's remote-dev backend in Termux.
 #
-#   intellij-backend start <project> [--lan] [--port N]   start (or find) the backend; prints its join link
+#   intellij-backend start [<project>] [--lan] [--port N] start (or find) the backend; prints its join link
 #   intellij-backend link                                   prints the running backend's join link
 #   intellij-backend status [--json]                        running or not, project, port, join link
 #   intellij-backend stop                                   stops the running backend
@@ -17,7 +17,8 @@
 # The Android app calls this through Termux's RUN_COMMAND and over SSH, so the output and exit
 # codes are a contract: docs/connections.md. The state comes from IntelliJ's own status files in
 # ~/.cache/JetBrains/RemoteDev/active/ (one per running backend, named by its PID), the same files
-# JetBrains Gateway reads over SSH.
+# JetBrains Gateway reads over SSH. A backend started without a project writes no such file; see
+# running_status_file.
 #
 # While a backend runs, Termux:API shows an ongoing notification on the "IntelliJ Backend" channel:
 # starting (Cancel), running with its projects (Stop), stopping. A backend doesn't start without
@@ -65,6 +66,9 @@ export REMOTE_DEV_SERVER_USE_SELF_CONTAINED_LIBS=0
 # Android has no writable /tmp; Termux sets TMPDIR in its own sessions, not always elsewhere.
 export TMPDIR="${TMPDIR:-$TERMUX_PREFIX/tmp}"
 
+# running_status_file prints this plus the pid for a backend with no project (it has no status file).
+readonly NO_PROJECT_PREFIX="no-project:"
+
 readonly EXIT_FAILED=1
 readonly EXIT_USAGE=2
 readonly EXIT_NOT_RUNNING=3
@@ -106,7 +110,11 @@ process_exists() {
 }
 
 # Prints the status file of the running backend, if any. Files whose process is gone (a crash
-# leaves them behind) don't count.
+# leaves them behind) don't count. A backend started without a project writes no status file
+# (seen 2026-12-10, ideate-editor docs/plans/no-project-backend.md). So when there is none but an
+# IntelliJ JVM runs, IntelliJ's status command (no path) is asked: an unattended backend that
+# answers with a join link is printed as $NO_PROJECT_PREFIX<pid>. The desktop IntelliJ answers
+# unattendedMode false and doesn't count.
 running_status_file() {
 	local status_file
 	for status_file in "$STATUS_DIR"/*; do
@@ -115,11 +123,28 @@ running_status_file() {
 			return
 		fi
 	done
+	[[ -n "$(other_intellij_pid)" ]] || return 0
+	local output
+	output="$(timeout 30 "$(intellij_launcher)" status 2>/dev/null)" || true
+	output="$(sed -n '/^{/,/^}/p' <<<"$output")"
+	local -r backend_pid="$(jq -r 'select(.unattendedMode == true and .joinLink != null) | .appPid' <<<"$output" 2>/dev/null)"
+	if [[ "$backend_pid" =~ ^[0-9]+$ ]] && process_exists "$backend_pid"; then
+		echo "$NO_PROJECT_PREFIX$backend_pid"
+	fi
+}
+
+# The backend's pid, from what running_status_file printed.
+pid_of() {
+	echo "${1##*[/:]}"
 }
 
 # The join link written when the backend started. Valid until the first client connects with it.
 join_link_of() {
-	jq -r '.joinLink' "$1"
+	if [[ "$1" == "$NO_PROJECT_PREFIX"* ]]; then
+		live_status_json "$1" | jq -r '.joinLink'
+	else
+		jq -r '.joinLink' "$1"
+	fi
 }
 
 # A join token works once: when a client connects with it, the backend issues a new one, but the
@@ -127,11 +152,12 @@ join_link_of() {
 # 1.5 s; it doesn't use up the token). Prints its JSON: joinLink, projects[].controllerConnected.
 live_status_json() {
 	local -r status_file="$1"
+	local -r project="$(project_of "$status_file")"
 	local output
-	output="$(timeout 30 "$(intellij_launcher)" status "$(project_of "$status_file")" 2>/dev/null)" || true
+	output="$(timeout 30 "$(intellij_launcher)" status ${project:+"$project"} 2>/dev/null)" || true
 	output="$(sed -n '/^{/,/^}/p' <<<"$output")"
 	jq -e '.joinLink' <<<"$output" >/dev/null 2>&1 \
-		|| fail "$EXIT_FAILED" "the backend (pid $(basename "$status_file")) didn't answer IntelliJ's status command"
+		|| fail "$EXIT_FAILED" "the backend (pid $(pid_of "$status_file")) didn't answer IntelliJ's status command"
 	echo "$output"
 }
 
@@ -167,7 +193,9 @@ open_in_running_backend() {
 	fail "$EXIT_FAILED" "the running backend didn't open $project within ${START_TIMEOUT_SECONDS}s; log: $log_file"
 }
 
+# Empty for a backend with no project.
 project_of() {
+	[[ "$1" != "$NO_PROJECT_PREFIX"* ]] || return 0
 	jq -r '.gatewayLink | capture("projectPath=(?<path>[^&]+)").path | @urid' "$1"
 }
 
@@ -477,9 +505,11 @@ command_start() {
 		esac
 		shift
 	done
-	[[ -n "$project" ]] || usage
-	[[ -d "$project" ]] || fail "$EXIT_FAILED" "project folder not found: $project"
-	project="$(realpath "$project")"
+	# No project: a backend that opens IntelliJ's welcome project (IdeaHome) when a client joins.
+	if [[ -n "$project" ]]; then
+		[[ -d "$project" ]] || fail "$EXIT_FAILED" "project folder not found: $project"
+		project="$(realpath "$project")"
+	fi
 	[[ -x "$JBR_HOME/bin/java" ]] || fail "$EXIT_FAILED" "jbr-25 is not installed ($JBR_HOME)"
 	local -r launcher="$(intellij_launcher)"
 
@@ -496,7 +526,7 @@ command_start() {
 	if [[ -n "$status_file" ]]; then
 		local live_status
 		live_status="$(live_status_json "$status_file")"
-		if has_project "$live_status" "$project"; then
+		if [[ -z "$project" ]] || has_project "$live_status" "$project"; then
 			jq -r '.joinLink' <<<"$live_status"
 			return
 		fi
@@ -515,7 +545,7 @@ command_start() {
 	mkdir -p "$LOG_DIR"
 	local -r log_file="$LOG_DIR/backend-$(date +%Y%m%d-%H%M%S).log"
 	# setsid: its own session, so it outlives the SSH session or Termux command that started it.
-	setsid "$0" internal-run "$launcher" "$project" --listenOn "$listen_address" --port "$port" \
+	setsid "$0" internal-run "$launcher" ${project:+"$project"} --listenOn "$listen_address" --port "$port" \
 		</dev/null >"$log_file" 2>&1 &
 	local -r launcher_pid=$!
 
@@ -580,9 +610,9 @@ command_status() {
 			--arg joinLink "$join_link" \
 			--argjson controllerConnected "$controller_connected" \
 			--argjson projects "$projects" \
-			'{running: true, project: $project, port: $port, listenOn: $listenOn, joinLink: $joinLink, controllerConnected: $controllerConnected, projects: $projects}'
+			'{running: true, project: (if $project == "" then null else $project end), port: $port, listenOn: $listenOn, joinLink: $joinLink, controllerConnected: $controllerConnected, projects: $projects}'
 	else
-		echo "running: $project on $listen_address:$port (pid $(basename "$status_file")); client connected: $controller_connected"
+		echo "running: ${project:-no project} on $listen_address:$port (pid $(pid_of "$status_file")); client connected: $controller_connected"
 		jq -r '.[] | "  open: \(.projectPath)"' <<<"$projects"
 		echo "$join_link"
 	fi
@@ -601,13 +631,13 @@ command_stop() {
 		fi
 	fi
 	if [[ -n "$status_file" ]]; then
-		local -r backend_pid="$(basename "$status_file")"
+		local -r backend_pid="$(pid_of "$status_file")"
 		local -r project="$(project_of "$status_file")"
 		show_notification stopping || true
-		echo "Stopping the backend for $project (pid $backend_pid)" >&2
+		echo "Stopping the backend for ${project:-no project} (pid $backend_pid)" >&2
 		# IntelliJ's own stop: asks the backend to save and exit.
 		local stop_output
-		if ! stop_output="$("$(intellij_launcher)" stop "$project" 2>&1)"; then
+		if ! stop_output="$("$(intellij_launcher)" stop ${project:+"$project"} 2>&1)"; then
 			echo "$stop_output" | tail -n 5 >&2
 			echo "IntelliJ's stop command failed; waiting ${STOP_TIMEOUT_SECONDS}s, then ending the process" >&2
 		fi
